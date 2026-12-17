@@ -1,0 +1,80 @@
+# History / Changelog
+
+## 2026-12-16 — Planning phase
+- Audited `E:\Miniproject` (read-only): many overlapping experiments (OpenCV/Haar, face_recognition/dlib, Flask, QR + ID card, MySQL/CSV). No code changed there.
+- Researched current face recognition, liveness and market info (InsightFace/SCRFD/ArcFace, YuNet/SFace, MiniFASNet, ISO 30107-3).
+- Created `PLAN.md` (modernization proposal) and this file.
+- **No implementation yet.** Waiting for the user's approval and answers to open questions in PLAN.md section 7.
+
+## 2026-12-16 — Plan revision 2
+- User answers: portfolio piece for employers, software only, keep ID+QR+face idea, Django preferred, ~10,000 users.
+- Updated PLAN.md: FastAPI replaced by Django 5 + DRF, PostgreSQL, door-relay dropped, 10k-user matching strategy, portfolio polish tasks, Django-adapted routes/controllers/services/repositories/utils layout.
+- Still no implementation; waiting for explicit approval.
+
+## 2026-12-16 — Plan revision 3
+- User asked for multi-tenancy: organizations register, members get org ID cards, and can unlock security or any application by face scan or ID-card scan.
+- PLAN.md updated: tenant isolation, org-branded cards, unlock modes (face/card/both), applications registry with OIDC + REST verify API, demo client app, new phase 5b, new apps in folder layout.
+- Still no implementation; waiting for explicit approval.
+
+## 2026-12-16 — Plan revision 3b
+- User: use FaceLock as a software security gate in front of other applications instead of doors/gates.
+- PLAN.md: added gate modes (OIDC redirect, reverse-proxy forward-auth, verify API/SDK), per-app gate policies, protected-app demo; phase 5b renamed.
+- Still no implementation; waiting for approval.
+
+## 2026-12-16 — Plan revision 4
+- User: existing Healthcare and other apps will be the demo centrepiece; other suggestions OK.
+- PLAN.md section 9 added: staged releases v1/v2/v3, real demo apps, trust levels, defaults. Awaiting final go and the Healthcare app location.
+
+## 2026-12-17 — v1 build (backend + frontend)
+- Approved to build; environment: Python 3.12 venv in `backend/.venv`, Node 22.
+- **Backend (Django 5 + DRF):** apps `accounts, organizations, members, enrollment, verification, passes, attendance, audit`, each with models/serializers/routes/controllers/services/repositories/utils/tests. Core: `core/face_engine.py` (YuNet + SFace), crypto, image utils, error handling.
+- **Validated and fixed work in progress:**
+  - Liveness challenges were kept in process memory; now signed + expiring, spent nonces stored in DB (multi-worker safe, replay rejected).
+  - In-memory face matrix cache could go stale across workers; now checked against a DB fingerprint per call.
+  - Member list had an N+1 query; now annotated. Search used queryset `|`; now a `Q` filter.
+  - Migration baked a stale default threshold; migrations regenerated.
+  - Real-photo test on sample data: different people reached cosine ~0.6 with SFace on poor webcam images; default threshold raised to 0.5 (1:1), face-only (1:N) now needs +0.15 and an 0.08 gap to the runner-up. Several legacy photos were correctly rejected (backlit/turned/too small).
+- **Personal and organizational accounts:** `POST /api/auth/register/personal|organization/`. Personal = one-person tenant (single member linked to the user); organization = tenant with admin who enrols members. `Organization.kind`, `Member.user` added.
+- **Frontend (React + TS + Vite):** login, register (personal/organization tabs), dashboard, members, member detail, my account, unlock station (card capture + head-turn liveness), activity + audit, settings.
+- Tooling: ruff config, GitHub Actions CI, `scripts/download_models.py`, `scripts/evaluate.py`, docs/SECURITY.md, README.
+- Tests: 24 backend tests passing (QR signing, liveness, tenant isolation, registration, real-photo pipeline).
+
+## 2026-12-17 — Optimization pass + Redux Toolkit frontend
+- **Frontend moved to React + Redux Toolkit with one centralized API store.**
+  - `src/services/api.ts`: every endpoint declared once with RTK Query (generated hooks, caching, de-duplicated requests, tag-based cache invalidation so lists refresh after a change, automatic token refresh on 401 with a single shared refresh call).
+  - `src/store/authSlice.ts` + `src/store/index.ts`: auth state in Redux; a listener middleware saves tokens and wipes the API cache on sign-out. Removed the old React context and per-page fetch services.
+  - Pages are lazy-loaded (one chunk per page); member search is debounced; dashboard polls every 15 s instead of reloading everything.
+  - Card PNGs are stored as data URLs so the Redux cache stays serializable.
+  - Bug found during browser testing and fixed: signing out caused an infinite update loop (store subscriber re-dispatching); replaced with the listener middleware.
+- **Backend optimizations:**
+  - Member list is paginated (`?page=&page_size=`, max 100) instead of returning up to 500 rows; search trimmed.
+  - Dashboard member count comes from one COUNT query in the activity summary (the UI no longer downloads the member list to count it).
+  - Liveness stops decoding frames as soon as the challenge is satisfied; yaw computed once per frame.
+  - Card + face (1:1) now scores only the card owner's templates instead of the whole organization.
+  - Composite DB indexes on (organization, created_at) for access events and audit log.
+- Verified: 25 backend tests pass (new pagination test), ruff clean, `tsc` + production build pass, browser check of organization sign-up, add member, list refresh, token refresh with an expired token, sign-out.
+
+## 2026-12-17 — Stage 3: FaceLock as a security gate for any application
+Request: build the "gate for other apps" stage. Yash clarified it must be generic ("I can implement it in
+any application"), not tied to one app, so the demo uses a neutral sample app.
+
+- **Why OpenID Connect:** it is the standard every web framework already supports (the protocol behind
+  "Sign in with Google"), so any app can adopt FaceLock with configuration rather than custom code.
+- New backend app `applications`: per-organization app registry (client id, hashed secret, exact redirect
+  URLs, required unlock mode / minimum trust, member allow-list). Admin API `/api/applications/`.
+- New backend app `oidc`: authorization-code flow with PKCE, RS256-signed ID/access tokens, JWKS, discovery,
+  userinfo. The "login" is the existing face/card check, reused through a refactored
+  `verification_service` (`evaluate` / `record` split so app policy is applied before logging).
+- **Step-up:** apps can request `acr_values=high` to force card + live face before sensitive actions.
+- Access events now record which application was used. Members get a stable opaque `public_id` (OIDC `sub`)
+  so apps never see database ids.
+- Frontend (Redux Toolkit API store): Applications admin page; public "Sign in with FaceLock" screen at
+  `/authorize`; unlock capture extracted into one shared `UnlockCapture` component used by both screens.
+- `examples/sample-app` (neutral app, no passwords) + `docs/INTEGRATION.md` (setup for any framework).
+- Tests: 11 new OIDC tests (full flow, wrong secret, PKCE, unregistered redirect, https rule, allow-list,
+  step-up, cross-tenant, app isolation, discovery). Fixed test throttling leaking between tests.
+  Total 35 passed, ruff clean, tsc + production build pass.
+- Real end-to-end run with no stubs: sample app → FaceLock → ID-card check → callback → signed in; code replay
+  rejected; step-up with card only refused. Applications page checked in the browser (https rule shown,
+  secret shown once, list refreshed). Live webcam path still untested (camera blocked in the test browser).
+- Migrations regenerated (new tables; pre-release, no data to keep).
