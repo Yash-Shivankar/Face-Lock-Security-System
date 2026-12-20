@@ -129,15 +129,20 @@ def authorize(params, qr_token=None, card_image_b64=None, frames_b64=None, chall
 
 
 # ---------------------------------------------------------------- token
-def exchange(form, basic_auth: tuple[str, str] | None) -> dict:
-    if form.get("grant_type") != "authorization_code":
-        raise OidcError("unsupported_grant_type", "Only authorization_code is supported")
+def authenticate_client(form, basic_auth: tuple[str, str] | None):
     client_id, client_secret = basic_auth or (form.get("client_id", ""), form.get("client_secret"))
     app = app_repo.get_active_by_client_id(client_id)
     if not app:
         raise OidcError("invalid_client", "Unknown client", 401)
     if app.is_confidential and not secret_matches(app.client_secret_hash, client_secret):
         raise OidcError("invalid_client", "Client authentication failed", 401)
+    return app
+
+
+def exchange(form, basic_auth: tuple[str, str] | None) -> dict:
+    if form.get("grant_type") != "authorization_code":
+        raise OidcError("unsupported_grant_type", "Only authorization_code is supported")
+    app = authenticate_client(form, basic_auth)
 
     row = code_repository.consume(_hash(form.get("code", "")))
     if not row or row.application_id != app.id:
@@ -173,6 +178,35 @@ def userinfo(bearer: str) -> dict:
     return info
 
 
+def introspect(form, basic_auth) -> dict:
+    """RFC 7662: lets an app's server ask 'is this token still good?' (revocation-aware, unlike a bare JWT check)."""
+    app = authenticate_client(form, basic_auth)
+    try:
+        info = userinfo(form.get("token", ""))
+    except OidcError:
+        return {"active": False}
+    claims = token_service.decode_access_token(form.get("token", "")) or {}
+    if claims.get("aud") != app.client_id:  # never reveal tokens issued to other apps
+        return {"active": False}
+    return {"active": True, "client_id": app.client_id, "exp": claims.get("exp"), "scope": claims.get("scope"), **info}
+
+
+def gate_check(bearer: str, min_trust: str = "") -> dict:
+    """Forward-auth decision for reverse proxies (nginx auth_request, Traefik forwardAuth, Caddy forward_auth).
+
+    The proxy forwards the visitor's bearer token here; 200 = let the request through, 401/403 = block. This protects
+    apps whose code cannot be changed. The app's own minimum trust applies unless a stricter one is requested."""
+    info = userinfo(bearer)  # raises 401 invalid_token
+    claims = token_service.decode_access_token(bearer) or {}
+    app = app_repo.get_active_by_client_id(claims.get("aud", ""))
+    required = app.min_trust if app else "high"
+    if min_trust in app_svc.TRUST_ORDER and app_svc.TRUST_ORDER[min_trust] > app_svc.TRUST_ORDER[required]:
+        required = min_trust
+    if not app_svc.trust_satisfies(info.get("acr") or "none", required):
+        raise OidcError("insufficient_trust", f"This resource needs trust level '{required}'", 403)
+    return info
+
+
 def discovery() -> dict:
     iss = settings.FACELOCK_OIDC["ISSUER"]
     return {
@@ -180,6 +214,7 @@ def discovery() -> dict:
         "authorization_endpoint": f"{iss}/oidc/authorize",
         "token_endpoint": f"{iss}/oidc/token",
         "userinfo_endpoint": f"{iss}/oidc/userinfo",
+        "introspection_endpoint": f"{iss}/oidc/introspect",
         "jwks_uri": f"{iss}/oidc/jwks.json",
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code"],

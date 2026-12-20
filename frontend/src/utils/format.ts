@@ -3,6 +3,7 @@ export const fmtDate = (iso: string) => new Date(iso).toLocaleString();
 const REASONS: Record<string, string> = {
   card_invalid: "ID card not recognised, expired or revoked",
   liveness_failed: "Liveness check failed: follow the head-turn instruction",
+  spoof_suspected: "The camera image looks like a screen or print. Use the live camera, not a photo.",
   face_not_single: "Exactly one face must be visible",
   face_mismatch: "Face does not match the ID card",
   face_unknown: "Face not recognised",

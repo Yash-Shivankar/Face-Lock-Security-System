@@ -31,6 +31,14 @@ npm run dev                                                 # http://localhost:5
 ```
 Open http://localhost:5173, choose **Register → Personal** or **Organization**, enrol a face, issue a card, then open **Unlock**.
 
+## Run it with Docker (PostgreSQL + nginx, one origin)
+```powershell
+copy .env.docker.example .env      # then fill POSTGRES_PASSWORD, DJANGO_SECRET_KEY, FACELOCK_TEMPLATE_KEY
+docker compose up --build          # http://localhost:8080
+```
+The web container serves the React app and proxies `/api`, `/oidc`, `/gate` to Django (gunicorn) on PostgreSQL. The OIDC
+signing key lives in a named volume so tokens survive restarts. Camera access needs `localhost` or HTTPS.
+
 ## Tests
 ```powershell
 cd backend ; .\.venv\Scripts\python -m pytest
@@ -50,5 +58,5 @@ Calibrate the match threshold on your own photos: `backend\.venv\Scripts\python 
 
 ## Roadmap
 v1 (this repo): accounts, enrolment, cards, face + card unlock, liveness, activity + audit log.
-v2: member CSV import, self-enrolment links. v3: **FaceLock as a gate for other apps** (OIDC redirect, reverse-proxy forward-auth,
+v2 (done): member CSV import, self-enrolment links. v3: **FaceLock as a gate for other apps** (done: OIDC redirect, reverse-proxy forward-auth, token introspection;
 verify API/SDK, per-app policies, trust levels in tokens) and a passive anti-spoofing model. See PLAN.md.

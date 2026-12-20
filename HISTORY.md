@@ -78,3 +78,36 @@ any application"), not tied to one app, so the demo uses a neutral sample app.
   rejected; step-up with card only refused. Applications page checked in the browser (https rule shown,
   secret shown once, list refreshed). Live webcam path still untested (camera blocked in the test browser).
 - Migrations regenerated (new tables; pre-release, no data to keep).
+
+## 2026-12-20 — Stage 4: CSV bulk member import (v2 feature)
+- `POST /api/members/import/` (org admin only): upload CSV (`member_no, full_name, email`), up to 2,000 rows.
+- **Why row-level results and skip-on-duplicate:** one bad line must not block the rest, and re-uploading the same file is safe (idempotent). Response lists created / skipped / per-line errors. Audited as `member.imported`.
+- Consent is declared once per import by the admin (members still need a face enrolled separately).
+- Frontend: import card on Members page, via the central RTK Query store (`importMembers`).
+- Tests: 2 new (create/skip/errors, tenant isolation, idempotency, bad header, personal-account refusal). ruff, tsc, build pass.
+- Workflow: each stage is committed and pushed on branch `claude/project-thread-n9kfeu`.
+
+## 2026-12-20 — Stage 5: gate for apps you cannot edit (v3 feature)
+- `GET /gate/check`: forward-auth endpoint for nginx `auth_request`, Traefik, Caddy. 200 + `X-FaceLock-*` headers, 401 not unlocked, 403 trust too low (`?min_trust=` can only raise the app's own minimum).
+- `POST /oidc/introspect` (RFC 7662): app servers confirm a token is still valid. Needs client credentials, and a token issued to another app reports inactive (no cross-app leakage).
+- **Why:** OIDC needs the app to cooperate; forward-auth protects legacy/third-party apps with zero code change. Introspection covers apps that want a server-side check.
+- Refactor: client authentication extracted to `authenticate_client` and shared by token + introspect.
+- Tests: 2 new (gate allow/401/403, introspection scoping and bad secret). `docs/INTEGRATION.md` has the nginx recipe.
+
+## 2026-12-20 — Stage 6: self-enrolment links (v2 feature)
+- Admin: `POST /api/enrollment/<member>/link/` returns a signed, 7-day link. Public: `GET/POST /api/enrollment/self/<token>/` shows who it is for, then takes the person's consent + 3 photos.
+- **Why signed token, not a table:** nothing to clean up and cannot be guessed. Single-use falls out of the rule "refused once the member has face templates"; admin deleting biometrics allows a new link. Errors never say *why* a link failed.
+- Consent is recorded at enrolment (the person agrees themselves, which is stronger than an admin ticking a box). Audit entries `member.enrol_link_created`, `member.self_enrolled`.
+- Frontend: "Create self-enrolment link" on the member panel, public `/enroll/:token` page, all calls in the central RTK Query store.
+- Tests: 2 new (consent required, single use, garbage/cross-tenant/anonymous refused). Backend 37 pass + 5 skipped (need private sample photos), ruff, tsc, build pass. Live webcam path not exercised in an automated run.
+
+## 2026-12-20 — Stage 7: Docker + PostgreSQL
+- `docker-compose.yml`: `db` (Postgres 16, healthcheck), `backend` (gunicorn, migrates on start, non-root user, models fetched at build time), `web` (nginx: React build + reverse proxy for `/api`, `/oidc`, `/gate`, `/.well-known`).
+- **Why one nginx origin:** the browser sees a single origin (no CORS), and it is the same layout the forward-auth gate docs assume. Secrets are required env vars (`${VAR:?}`), never defaults. OIDC key and DB data are named volumes.
+- Verified: `docker compose config` valid; Django `check` passes with `DJANGO_DEBUG=0` and no pending migrations. **Not verified:** actual image build/run, because the Docker daemon was not running on this machine. Postgres code path is therefore untested against a live Postgres.
+
+## 2026-12-20 — Stage 8: passive anti-spoofing signal
+- `core/passive_liveness.py`: moire detector (peak-to-median power in the face crop's frequency spectrum). Wired into the live check after the head-turn challenge; mode `FACELOCK_PASSIVE_LIVENESS` = `off` | `log` (default, records score in the server log) | `enforce` (denies with `spoof_suspected`).
+- **Why a heuristic and not MiniFASNet:** I could not verify the licence of the pretrained weights (PLAN.md flagged this) and have no real spoof set to validate a model, so shipping one would be an unverified security claim. The heuristic needs no download and is fully testable.
+- **Why default `log`:** thresholds are tuned on synthetic data only; JPEG blocking may cause false alarms on real cameras. Calibrate with real print/phone/monitor attempts before using `enforce`. SECURITY.md states these limits.
+- Tests: 3 new (natural faces pass, screen-like grids flagged, empty crop safe). Backend 40 pass + 5 skipped; ruff, tsc pass.

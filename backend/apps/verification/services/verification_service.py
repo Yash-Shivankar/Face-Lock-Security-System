@@ -5,6 +5,8 @@ Trust levels reported to callers:
   medium = live face identified within the organization
   low    = card only (anyone holding the card could pass)
 """
+import logging
+
 import numpy as np
 from django.conf import settings
 
@@ -14,9 +16,12 @@ from apps.members.repositories import member_repository
 from apps.passes.services import card_service
 from apps.verification.services import liveness_service
 from apps.verification.utils.yaw import yaw_ratio
+from core import passive_liveness
 from core.exceptions import FaceLockError
 from core.face_engine import FaceEngine
 from core.utils.image_utils import decode_image
+
+logger = logging.getLogger(__name__)
 
 
 class Decision:
@@ -78,6 +83,12 @@ def _live_embedding(org, frames_b64, challenge_id):
         engine.check_quality(imgs[best], faces[best])
     except FaceLockError:
         return None, "poor_quality"
+    mode = cfg["PASSIVE_LIVENESS"]
+    if mode != "off":
+        passive = passive_liveness.analyze(imgs[best], faces[best].box)
+        logger.info("passive liveness org=%s moire_peak=%s suspicious=%s", org.id, passive.moire_peak, passive.suspicious)
+        if passive.suspicious and mode == "enforce":
+            return None, "spoof_suspected"
     emb = engine.embed(imgs[best], faces[best])
     # Same person must appear in the turned frame too (prevents swapping the face mid-clip).
     worst = int(np.argmax([abs(y) for y in yaws]))

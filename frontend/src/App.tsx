@@ -15,6 +15,7 @@ const EventsPage = lazy(() => import("./pages/EventsPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const ApplicationsPage = lazy(() => import("./pages/ApplicationsPage"));
 const AuthorizePage = lazy(() => import("./pages/AuthorizePage"));
+const SelfEnrollPage = lazy(() => import("./pages/SelfEnrollPage"));
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/enroll/:token" element={<SelfEnrollPage />} />
         <Route path="/authorize" element={<AuthorizePage />} />
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           <Route index element={<DashboardPage />} />

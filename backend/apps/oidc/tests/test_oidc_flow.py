@@ -178,3 +178,35 @@ def test_discovery_and_authorize_redirect(client, org_a):
     assert r.status_code == 302 and "/authorize?client_id=" in r["Location"]
     info = client.get(f"/api/oidc/authorize/info/?client_id={app['client_id']}&redirect_uri={REDIRECT}")
     assert info.data["application"] == "Sample App" and info.data["redirect_host"] == "localhost:4000"
+
+
+def _token_for(client, admin, stub_check, **app_overrides):
+    app = make_app(admin, **app_overrides)
+    stub_check["member"] = stub_check["member"] or make_member(admin)
+    code = code_from(authorize(client, app))
+    tok = client.post("/oidc/token", {"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT},
+                      HTTP_AUTHORIZATION=basic(app))
+    return app, tok.data["access_token"]
+
+
+def test_gate_check_allows_valid_token_and_blocks_missing_or_weak(client, org_a, stub_check):
+    admin, _ = org_a
+    stub_check["trust"] = "medium"
+    app, token = _token_for(client, admin, stub_check)
+    assert client.get("/gate/check").status_code == 401
+    assert client.get("/gate/check", HTTP_AUTHORIZATION="Bearer junk").status_code == 401
+    ok = client.get("/gate/check", HTTP_AUTHORIZATION=f"Bearer {token}")
+    assert ok.status_code == 200 and ok["X-FaceLock-Trust"] == "medium" and ok["X-FaceLock-Org"]
+    assert client.get("/gate/check?min_trust=high", HTTP_AUTHORIZATION=f"Bearer {token}").status_code == 403
+
+
+def test_introspection_is_per_client_and_requires_secret(client, org_a, stub_check):
+    admin, _ = org_a
+    app, token = _token_for(client, admin, stub_check)
+    other = make_app(admin, name="Other App")
+    r = client.post("/oidc/introspect", {"token": token}, HTTP_AUTHORIZATION=basic(app))
+    assert r.data["active"] is True and r.data["client_id"] == app["client_id"]
+    assert client.post("/oidc/introspect", {"token": token}, HTTP_AUTHORIZATION=basic(other)).data == {"active": False}
+    assert client.post("/oidc/introspect", {"token": "x"}, HTTP_AUTHORIZATION=basic(app)).data == {"active": False}
+    bad = "Basic " + base64.b64encode(f"{app['client_id']}:wrong".encode()).decode()
+    assert client.post("/oidc/introspect", {"token": token}, HTTP_AUTHORIZATION=bad).status_code == 401
