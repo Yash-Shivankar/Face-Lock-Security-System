@@ -5,7 +5,7 @@ import { createApi, fetchBaseQuery, type BaseQueryFn, type FetchArgs, type Fetch
 import { loggedOut, tokensReceived, userLoaded } from "../store/authSlice";
 import type { RootState } from "../store";
 import type {
-  AccessEvent, Application, ApplicationInput, AuditEntry, AuthorizeInfo, AuthorizeResult, Challenge, Member,
+  AccessEvent, ImportResult, Application, ApplicationInput, AuditEntry, AuthorizeInfo, AuthorizeResult, Challenge, Member,
   Organization, Page, UnlockPayload, User, VerifyResult,
 } from "../types";
 
@@ -101,6 +101,10 @@ export const api = createApi({
       query: (body) => ({ url: "/members/", method: "POST", body }),
       invalidatesTags: [{ type: "Member", id: "LIST" }, "Events"],
     }),
+    importMembers: b.mutation<ImportResult, { csv: string; consent: boolean }>({
+      query: (body) => ({ url: "/members/import/", method: "POST", body }),
+      invalidatesTags: [{ type: "Member", id: "LIST" }, "Events", "Audit"],
+    }),
     deleteMember: b.mutation<void, number>({
       query: (id) => ({ url: `/members/${id}/`, method: "DELETE" }),
       invalidatesTags: (_r, _e, id) => [{ type: "Member", id }, { type: "Member", id: "LIST" }, "Events", "Audit"],
@@ -173,7 +177,7 @@ export const api = createApi({
 export const {
   useLoginMutation, useRegisterPersonalMutation, useRegisterOrganizationMutation, useMeQuery,
   useGetOrganizationQuery, useUpdateOrganizationMutation,
-  useListMembersQuery, useGetMemberQuery, useCreateMemberMutation, useDeleteMemberMutation,
+  useListMembersQuery, useGetMemberQuery, useCreateMemberMutation, useImportMembersMutation, useDeleteMemberMutation,
   useEnrollFacesMutation, useDeleteBiometricsMutation, useIssueCardMutation, useRevokeCardsMutation,
   useListEventsQuery, useListAuditQuery, useStartChallengeMutation, useVerifyMutation,
   useListApplicationsQuery, useCreateApplicationMutation, useUpdateApplicationMutation, useDeleteApplicationMutation,

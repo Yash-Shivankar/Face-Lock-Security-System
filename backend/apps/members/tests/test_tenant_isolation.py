@@ -67,3 +67,24 @@ def test_member_list_is_paginated_and_searchable(org_a):
     assert r["count"] == 30 and len(r["results"]) == 5 and r["page"] == 2
     assert a.get("/api/members/?q=Person 7").data["count"] == 1
     assert a.get("/api/access-events/").data["summary"]["members"] == 30
+
+
+def test_csv_import_creates_skips_and_reports_bad_rows(org_a, org_b):
+    a, _ = org_a
+    b, _ = org_b
+    csv_text = "member_no,full_name,email\n1,Asha,asha@example.com\n2,Ravi,\n3,,\n4,Bad Mail,nope\n1,Dup,\n"
+    r = a.post("/api/members/import/", {"csv": csv_text, "consent": True}, format="json")
+    assert r.status_code == 201
+    assert (r.data["created"], r.data["skipped"]) == (2, 1)
+    assert [e["line"] for e in r.data["errors"]] == [4, 5]
+    assert a.get("/api/members/").data["count"] == 2
+    assert b.get("/api/members/").data["count"] == 0  # tenant isolation
+    again = a.post("/api/members/import/", {"csv": csv_text}, format="json")
+    assert again.data["created"] == 0  # idempotent re-upload
+
+
+def test_csv_import_rejects_bad_header_and_non_admin(org_a, personal):
+    a, _ = org_a
+    assert a.post("/api/members/import/", {"csv": "a,b\n1,2\n"}, format="json").status_code == 400
+    p, _ = personal
+    assert p.post("/api/members/import/", {"csv": "member_no,full_name\n1,X\n"}, format="json").status_code in (400, 403)

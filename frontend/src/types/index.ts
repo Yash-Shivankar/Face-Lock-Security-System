@@ -122,3 +122,9 @@ export interface UnlockPayload {
   frames?: string[];
   card_image?: string;
 }
+
+export interface ImportResult {
+  created: number;
+  skipped: number;
+  errors: { line: number; error: string }[];
+}
