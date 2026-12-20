@@ -128,3 +128,24 @@ export interface ImportResult {
   skipped: number;
   errors: { line: number; error: string }[];
 }
+
+export type CardTemplate = "classic" | "modern" | "minimal" | "bold";
+
+// Everything a tenant can change about its ID cards. The signed QR is deliberately not part of it.
+export interface CardDesign {
+  template: CardTemplate;
+  primary_color: string;
+  accent_color: string;
+  background_color: string;
+  text_color: string;
+  header_text: string;
+  card_title: string;
+  footer_text: string;
+  show_org_name: boolean;
+  show_photo: boolean;
+  show_member_no: boolean;
+  show_expiry: boolean;
+  show_back: boolean;
+  back_text: string;
+  has_logo: boolean;
+}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAppSelector } from "../store";
-import { useCreateEnrolLinkMutation, useDeleteBiometricsMutation, useGetMemberQuery, useIssueCardMutation, useRevokeCardsMutation } from "../services/api";
+import { useCreateEnrolLinkMutation, useDeleteBiometricsMutation, useGetCardBackMutation, useGetCardDesignQuery, useGetMemberQuery, useIssueCardMutation, useRevokeCardsMutation } from "../services/api";
 import { errorText } from "../utils/errors";
 import { FaceEnroll } from "./FaceEnroll";
 import { Notice } from "./Notice";
@@ -17,6 +17,9 @@ export function MemberPanel({ memberId }: { memberId: number }) {
   const [enrolling, setEnrolling] = useState(false);
   const [okMsg, setOkMsg] = useState("");
   const [card, setCard] = useState<string | null>(null);
+  const [back, setBack] = useState<string | null>(null);
+  const { data: design } = useGetCardDesignQuery(undefined, { skip: !admin });
+  const [getBack] = useGetCardBackMutation();
   const error = issue.error ?? revoke.error ?? del.error ?? link.error;
 
   if (isLoading || !member) return <p>Loading…</p>;
@@ -35,11 +38,16 @@ export function MemberPanel({ memberId }: { memberId: number }) {
         )}
         <button className="ghost" disabled={!member.enrolled || issue.isLoading} onClick={async () => {
           const r = await issueCard(member.id);
-          if ("data" in r && r.data) { setCard(r.data); setOkMsg("New ID card issued. Any previous card was revoked."); }
+          if ("data" in r && r.data) {
+            setCard(r.data);
+            setOkMsg("New ID card issued. Any previous card was revoked.");
+            const b = design?.show_back ? await getBack() : null;
+            setBack(b && "data" in b && b.data ? b.data : null);
+          }
         }}>Issue ID card</button>
         <button className="ghost" disabled={revoke.isLoading} onClick={async () => {
           const r = await revokeCards(member.id);
-          if ("data" in r && r.data) { setCard(null); setOkMsg(`${r.data.revoked} card(s) revoked.`); }
+          if ("data" in r && r.data) { setCard(null); setBack(null); setOkMsg(`${r.data.revoked} card(s) revoked.`); }
         }}>Revoke cards</button>
         <button className="danger" disabled={!member.enrolled || del.isLoading} onClick={async () => {
           if (!confirm("Delete this person's stored face data?")) return;
@@ -59,6 +67,12 @@ export function MemberPanel({ memberId }: { memberId: number }) {
         <div>
           <img className="card-img" src={card} alt="ID card" />
           <a className="btn" href={card} download={`facelock-card-${member.member_no}.png`}>Download card</a>
+          {back && (
+            <>
+              <img className="card-img" src={back} alt="ID card back" />
+              <a className="btn" href={back} download={`facelock-card-${member.member_no}-back.png`}>Download back</a>
+            </>
+          )}
         </div>
       )}
     </div>

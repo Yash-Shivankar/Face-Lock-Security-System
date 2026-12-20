@@ -113,3 +113,13 @@ any application"), not tied to one app, so the demo uses a neutral sample app.
 
 ## 2026-12-20 — Getting-started guide
 - Added `docs/GETTING_STARTED.md`: Docker and local run commands, first walk-through, how enrolment/cards/unlock/liveness work, and how to plug FaceLock into other apps. Docker steps are unverified (daemon was not running).
+
+## 2026-12-20 — Customizable ID cards
+- Every tenant (organization or personal account) now has its own **card design**: 4 templates (classic, modern, minimal, bold), 4 colours, an uploaded logo, header/title/footer text, toggles for photo, member number, expiry and org name, and an optional back side with free text. Admin page `/card-design` (nav "ID card") with a live preview; API `GET/PATCH /api/cards/design/`, `PUT/DELETE /api/cards/design/logo/`, `POST /api/cards/design/preview/`.
+- **Why the preview is rendered by the server:** it runs the exact code that issues cards, so what you see is what you get, and there is no second drawing implementation in React to keep in sync. Cost: one small request per (debounced) change.
+- **Why the QR is not configurable:** the QR is the credential. It is always black on its own white panel, same size and position, drawn last so nothing can cover it. A test renders wildly different designs and asserts the QR pixels are identical, plus scan tests with all-white, all-black and garish colours.
+- **Why a colour cannot make text unreadable:** text colour falls back to black/white if it is too close to the background; text is shrunk or ellipsised so long names never run under the QR (a test caught this).
+- **Why the logo is re-encoded and stored in the DB:** PNG/JPEG/WebP only, max 2 MB, shrunk to 400x200 and re-saved as PNG, which strips metadata and any embedded payload (an SVG would be a script risk). Database storage means no media folder to configure, back up or leak, and it is tenant-scoped like everything else.
+- Changing the design affects **new** cards only; issued cards are images and are not altered. The preview QR matches no issued card, so it cannot unlock anything.
+- Side fix: QR reading now tries OpenCV's Aruco detector first. In a 150-token trial it read all of them; the classic detector missed about 4% (the same on the old, undesigned card), which would have made scanning randomly fail for some real cards.
+- Tests: 22 new (defaults, validation, scan checks across 4 templates x 3 colour sets, pixel-identical QR, long text, hidden fields, logo validation, preview not saved and not valid, tenant isolation, personal accounts). Backend 63 pass + 5 skipped; ruff, tsc, build pass. Layouts checked by eye on rendered samples; the designer page was built and type-checked but not clicked through in a browser.
