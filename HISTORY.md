@@ -111,3 +111,6 @@ any application"), not tied to one app, so the demo uses a neutral sample app.
 - **Why a heuristic and not MiniFASNet:** I could not verify the licence of the pretrained weights (PLAN.md flagged this) and have no real spoof set to validate a model, so shipping one would be an unverified security claim. The heuristic needs no download and is fully testable.
 - **Why default `log`:** thresholds are tuned on synthetic data only; JPEG blocking may cause false alarms on real cameras. Calibrate with real print/phone/monitor attempts before using `enforce`. SECURITY.md states these limits.
 - Tests: 3 new (natural faces pass, screen-like grids flagged, empty crop safe). Backend 40 pass + 5 skipped; ruff, tsc pass.
+
+## 2026-12-20 — Getting-started guide
+- Added `docs/GETTING_STARTED.md`: Docker and local run commands, first walk-through, how enrolment/cards/unlock/liveness work, and how to plug FaceLock into other apps. Docker steps are unverified (daemon was not running).
