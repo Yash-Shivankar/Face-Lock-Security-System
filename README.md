@@ -50,5 +50,5 @@ Calibrate the match threshold on your own photos: `backend\.venv\Scripts\python 
 
 ## Roadmap
 v1 (this repo): accounts, enrolment, cards, face + card unlock, liveness, activity + audit log.
-v2: member CSV import, self-enrolment links. v3: **FaceLock as a gate for other apps** (OIDC redirect, reverse-proxy forward-auth,
+v2 (done): member CSV import, self-enrolment links. v3: **FaceLock as a gate for other apps** (done: OIDC redirect, reverse-proxy forward-auth, token introspection;
 verify API/SDK, per-app policies, trust levels in tokens) and a passive anti-spoofing model. See PLAN.md.

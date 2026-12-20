@@ -113,6 +113,16 @@ export const api = createApi({
       query: ({ id, images }) => ({ url: `/enrollment/${id}/`, method: "POST", body: { images, replace: true } }),
       invalidatesTags: (_r, _e, { id }) => [{ type: "Member", id }, { type: "Member", id: "LIST" }, "Audit"],
     }),
+    createEnrolLink: b.mutation<{ token: string; path: string; expires_in: number }, number>({
+      query: (id) => ({ url: `/enrollment/${id}/link/`, method: "POST" }),
+      invalidatesTags: ["Audit"],
+    }),
+    getEnrolLink: b.query<{ full_name: string; member_no: string; organization: string }, string>({
+      query: (token) => `/enrollment/self/${token}/`,
+    }),
+    selfEnroll: b.mutation<{ templates: number }, { token: string; consent: boolean; images: string[] }>({
+      query: ({ token, ...body }) => ({ url: `/enrollment/self/${token}/`, method: "POST", body }),
+    }),
     deleteBiometrics: b.mutation<{ deleted: number }, number>({
       query: (id) => ({ url: `/enrollment/${id}/`, method: "DELETE" }),
       invalidatesTags: (_r, _e, id) => [{ type: "Member", id }, { type: "Member", id: "LIST" }, "Audit"],
@@ -177,7 +187,7 @@ export const api = createApi({
 export const {
   useLoginMutation, useRegisterPersonalMutation, useRegisterOrganizationMutation, useMeQuery,
   useGetOrganizationQuery, useUpdateOrganizationMutation,
-  useListMembersQuery, useGetMemberQuery, useCreateMemberMutation, useImportMembersMutation, useDeleteMemberMutation,
+  useListMembersQuery, useGetMemberQuery, useCreateMemberMutation, useCreateEnrolLinkMutation, useGetEnrolLinkQuery, useSelfEnrollMutation, useImportMembersMutation, useDeleteMemberMutation,
   useEnrollFacesMutation, useDeleteBiometricsMutation, useIssueCardMutation, useRevokeCardsMutation,
   useListEventsQuery, useListAuditQuery, useStartChallengeMutation, useVerifyMutation,
   useListApplicationsQuery, useCreateApplicationMutation, useUpdateApplicationMutation, useDeleteApplicationMutation,
