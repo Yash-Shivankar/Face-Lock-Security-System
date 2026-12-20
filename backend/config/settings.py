@@ -125,6 +125,8 @@ FACELOCK = {
     "MAX_LIVENESS_FRAMES": 20,
     "YAW_NEUTRAL_MAX": 0.15,
     "YAW_TURN_MIN": 0.22,
+    # Passive spoof heuristic: "off", "log" (record score only) or "enforce" (deny). See core/passive_liveness.py.
+    "PASSIVE_LIVENESS": os.getenv("FACELOCK_PASSIVE_LIVENESS", "log"),
     "CARD_TTL_DAYS": int(os.getenv("FACELOCK_CARD_TTL_DAYS", "365")),
     # Key used to encrypt face templates at rest (Fernet). Derived from SECRET_KEY if unset (dev only).
     "TEMPLATE_KEY": os.getenv("FACELOCK_TEMPLATE_KEY", ""),
