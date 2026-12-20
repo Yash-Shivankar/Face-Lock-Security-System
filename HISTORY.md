@@ -85,7 +85,6 @@ any application"), not tied to one app, so the demo uses a neutral sample app.
 - Consent is declared once per import by the admin (members still need a face enrolled separately).
 - Frontend: import card on Members page, via the central RTK Query store (`importMembers`).
 - Tests: 2 new (create/skip/errors, tenant isolation, idempotency, bad header, personal-account refusal). ruff, tsc, build pass.
-- Workflow: each stage is committed and pushed on branch `claude/project-thread-n9kfeu`.
 
 ## 2026-12-20 — Stage 5: gate for apps you cannot edit (v3 feature)
 - `GET /gate/check`: forward-auth endpoint for nginx `auth_request`, Traefik, Caddy. 200 + `X-FaceLock-*` headers, 401 not unlocked, 403 trust too low (`?min_trust=` can only raise the app's own minimum).
