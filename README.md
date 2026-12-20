@@ -31,6 +31,14 @@ npm run dev                                                 # http://localhost:5
 ```
 Open http://localhost:5173, choose **Register → Personal** or **Organization**, enrol a face, issue a card, then open **Unlock**.
 
+## Run it with Docker (PostgreSQL + nginx, one origin)
+```powershell
+copy .env.docker.example .env      # then fill POSTGRES_PASSWORD, DJANGO_SECRET_KEY, FACELOCK_TEMPLATE_KEY
+docker compose up --build          # http://localhost:8080
+```
+The web container serves the React app and proxies `/api`, `/oidc`, `/gate` to Django (gunicorn) on PostgreSQL. The OIDC
+signing key lives in a named volume so tokens survive restarts. Camera access needs `localhost` or HTTPS.
+
 ## Tests
 ```powershell
 cd backend ; .\.venv\Scripts\python -m pytest

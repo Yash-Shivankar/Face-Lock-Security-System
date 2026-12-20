@@ -100,3 +100,8 @@ any application"), not tied to one app, so the demo uses a neutral sample app.
 - Consent is recorded at enrolment (the person agrees themselves, which is stronger than an admin ticking a box). Audit entries `member.enrol_link_created`, `member.self_enrolled`.
 - Frontend: "Create self-enrolment link" on the member panel, public `/enroll/:token` page, all calls in the central RTK Query store.
 - Tests: 2 new (consent required, single use, garbage/cross-tenant/anonymous refused). Backend 37 pass + 5 skipped (need private sample photos), ruff, tsc, build pass. Live webcam path not exercised in an automated run.
+
+## 2026-12-20 — Stage 7: Docker + PostgreSQL
+- `docker-compose.yml`: `db` (Postgres 16, healthcheck), `backend` (gunicorn, migrates on start, non-root user, models fetched at build time), `web` (nginx: React build + reverse proxy for `/api`, `/oidc`, `/gate`, `/.well-known`).
+- **Why one nginx origin:** the browser sees a single origin (no CORS), and it is the same layout the forward-auth gate docs assume. Secrets are required env vars (`${VAR:?}`), never defaults. OIDC key and DB data are named volumes.
+- Verified: `docker compose config` valid; Django `check` passes with `DJANGO_DEBUG=0` and no pending migrations. **Not verified:** actual image build/run, because the Docker daemon was not running on this machine. Postgres code path is therefore untested against a live Postgres.
