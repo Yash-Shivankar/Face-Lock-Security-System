@@ -105,3 +105,9 @@ any application"), not tied to one app, so the demo uses a neutral sample app.
 - `docker-compose.yml`: `db` (Postgres 16, healthcheck), `backend` (gunicorn, migrates on start, non-root user, models fetched at build time), `web` (nginx: React build + reverse proxy for `/api`, `/oidc`, `/gate`, `/.well-known`).
 - **Why one nginx origin:** the browser sees a single origin (no CORS), and it is the same layout the forward-auth gate docs assume. Secrets are required env vars (`${VAR:?}`), never defaults. OIDC key and DB data are named volumes.
 - Verified: `docker compose config` valid; Django `check` passes with `DJANGO_DEBUG=0` and no pending migrations. **Not verified:** actual image build/run, because the Docker daemon was not running on this machine. Postgres code path is therefore untested against a live Postgres.
+
+## 2026-12-20 — Stage 8: passive anti-spoofing signal
+- `core/passive_liveness.py`: moire detector (peak-to-median power in the face crop's frequency spectrum). Wired into the live check after the head-turn challenge; mode `FACELOCK_PASSIVE_LIVENESS` = `off` | `log` (default, records score in the server log) | `enforce` (denies with `spoof_suspected`).
+- **Why a heuristic and not MiniFASNet:** I could not verify the licence of the pretrained weights (PLAN.md flagged this) and have no real spoof set to validate a model, so shipping one would be an unverified security claim. The heuristic needs no download and is fully testable.
+- **Why default `log`:** thresholds are tuned on synthetic data only; JPEG blocking may cause false alarms on real cameras. Calibrate with real print/phone/monitor attempts before using `enforce`. SECURITY.md states these limits.
+- Tests: 3 new (natural faces pass, screen-like grids flagged, empty crop safe). Backend 40 pass + 5 skipped; ruff, tsc pass.
