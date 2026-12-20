@@ -54,3 +54,32 @@ Every authorize is a fresh scan; FaceLock keeps no login session, so a walked-aw
 
 ## Working example
 `examples/sample-app/`: a ~150-line Python app with no passwords, including the step-up flow.
+
+
+## Protecting an app you cannot edit (reverse-proxy gate)
+Put FaceLock in front of the app with your proxy's forward-auth feature. The proxy sends each request's
+`Authorization: Bearer <FaceLock access token>` (or `facelock_token` cookie) to `GET /gate/check`;
+`200` lets it through and adds `X-FaceLock-Sub / -Org / -Trust` headers, `401` means "not unlocked", `403` means
+"unlocked but trust too low". Add `?min_trust=high` to demand card + live face for that route.
+
+nginx:
+```nginx
+location / {
+    auth_request /_facelock;
+    auth_request_set $fl_sub $upstream_http_x_facelock_sub;
+    proxy_set_header X-User $fl_sub;
+    proxy_pass http://your-app;
+}
+location = /_facelock {
+    internal;
+    proxy_pass https://facelock.example.com/gate/check?min_trust=medium;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+}
+error_page 401 = @signin;
+location @signin { return 302 https://facelock.example.com/oidc/authorize?client_id=...&redirect_uri=...; }
+```
+
+## Token introspection (revocation-aware check from your server)
+`POST /oidc/introspect` with HTTP Basic client credentials and `token=<access token>` returns `{"active": true, ...}`
+or `{"active": false}` (RFC 7662). Tokens issued to other applications always report inactive.

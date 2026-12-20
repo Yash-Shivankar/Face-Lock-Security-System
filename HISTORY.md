@@ -86,3 +86,10 @@ any application"), not tied to one app, so the demo uses a neutral sample app.
 - Frontend: import card on Members page, via the central RTK Query store (`importMembers`).
 - Tests: 2 new (create/skip/errors, tenant isolation, idempotency, bad header, personal-account refusal). ruff, tsc, build pass.
 - Workflow: each stage is committed and pushed on branch `claude/project-thread-n9kfeu`.
+
+## 2026-12-20 — Stage 5: gate for apps you cannot edit (v3 feature)
+- `GET /gate/check`: forward-auth endpoint for nginx `auth_request`, Traefik, Caddy. 200 + `X-FaceLock-*` headers, 401 not unlocked, 403 trust too low (`?min_trust=` can only raise the app's own minimum).
+- `POST /oidc/introspect` (RFC 7662): app servers confirm a token is still valid. Needs client credentials, and a token issued to another app reports inactive (no cross-app leakage).
+- **Why:** OIDC needs the app to cooperate; forward-auth protects legacy/third-party apps with zero code change. Introspection covers apps that want a server-side check.
+- Refactor: client authentication extracted to `authenticate_client` and shared by token + introspect.
+- Tests: 2 new (gate allow/401/403, introspection scoping and bad secret). `docs/INTEGRATION.md` has the nginx recipe.
