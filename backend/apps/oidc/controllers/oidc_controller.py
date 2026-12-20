@@ -76,22 +76,62 @@ class AuthorizeController(_Public):
             return _err(e)
 
 
+def _basic_credentials(request):
+    """Returns (credentials | None, error response | None) from an HTTP Basic header."""
+    header = request.META.get("HTTP_AUTHORIZATION", "")
+    if not header.startswith("Basic "):
+        return None, None
+    try:
+        cid, _, secret = base64.b64decode(header[6:]).decode().partition(":")
+        return (unquote(cid), unquote(secret)), None
+    except Exception:
+        return None, _err(OidcError("invalid_client", "Malformed Basic credentials", 401))
+
+
 class TokenController(_Public):
     throttle_scope = "verify"
 
     def post(self, request):
-        basic = None
-        header = request.META.get("HTTP_AUTHORIZATION", "")
-        if header.startswith("Basic "):
-            try:
-                cid, _, secret = base64.b64decode(header[6:]).decode().partition(":")
-                basic = (unquote(cid), unquote(secret))
-            except Exception:
-                return _err(OidcError("invalid_client", "Malformed Basic credentials", 401))
+        basic, bad = _basic_credentials(request)
+        if bad:
+            return bad
         try:
             resp = Response(oidc_service.exchange(request.data, basic))
         except OidcError as e:
             resp = _err(e)
+        resp["Cache-Control"] = "no-store"
+        return resp
+
+
+class IntrospectController(_Public):
+    throttle_scope = "verify"
+
+    def post(self, request):
+        basic, bad = _basic_credentials(request)
+        if bad:
+            return bad
+        try:
+            resp = Response(oidc_service.introspect(request.data, basic))
+        except OidcError as e:
+            resp = _err(e)
+        resp["Cache-Control"] = "no-store"
+        return resp
+
+
+class GateCheckController(_Public):
+    """Forward-auth endpoint for reverse proxies. 200 + identity headers = allow; 401/403 = block."""
+
+    def get(self, request):
+        header = request.META.get("HTTP_AUTHORIZATION", "")
+        token = header[7:] if header.startswith("Bearer ") else request.COOKIES.get("facelock_token", "")
+        try:
+            info = oidc_service.gate_check(token, request.query_params.get("min_trust", ""))
+        except OidcError as e:
+            return _err(e)
+        resp = Response({"allowed": True})
+        resp["X-FaceLock-Sub"] = info["sub"]
+        resp["X-FaceLock-Org"] = info["org"]
+        resp["X-FaceLock-Trust"] = info.get("acr") or ""
         resp["Cache-Control"] = "no-store"
         return resp
 

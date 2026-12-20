@@ -5,7 +5,7 @@ import { createApi, fetchBaseQuery, type BaseQueryFn, type FetchArgs, type Fetch
 import { loggedOut, tokensReceived, userLoaded } from "../store/authSlice";
 import type { RootState } from "../store";
 import type {
-  AccessEvent, Application, ApplicationInput, AuditEntry, AuthorizeInfo, AuthorizeResult, Challenge, Member,
+  AccessEvent, ImportResult, Application, ApplicationInput, AuditEntry, AuthorizeInfo, AuthorizeResult, Challenge, Member,
   Organization, Page, UnlockPayload, User, VerifyResult,
 } from "../types";
 
@@ -101,6 +101,10 @@ export const api = createApi({
       query: (body) => ({ url: "/members/", method: "POST", body }),
       invalidatesTags: [{ type: "Member", id: "LIST" }, "Events"],
     }),
+    importMembers: b.mutation<ImportResult, { csv: string; consent: boolean }>({
+      query: (body) => ({ url: "/members/import/", method: "POST", body }),
+      invalidatesTags: [{ type: "Member", id: "LIST" }, "Events", "Audit"],
+    }),
     deleteMember: b.mutation<void, number>({
       query: (id) => ({ url: `/members/${id}/`, method: "DELETE" }),
       invalidatesTags: (_r, _e, id) => [{ type: "Member", id }, { type: "Member", id: "LIST" }, "Events", "Audit"],
@@ -108,6 +112,16 @@ export const api = createApi({
     enrollFaces: b.mutation<{ templates: number }, { id: number; images: string[] }>({
       query: ({ id, images }) => ({ url: `/enrollment/${id}/`, method: "POST", body: { images, replace: true } }),
       invalidatesTags: (_r, _e, { id }) => [{ type: "Member", id }, { type: "Member", id: "LIST" }, "Audit"],
+    }),
+    createEnrolLink: b.mutation<{ token: string; path: string; expires_in: number }, number>({
+      query: (id) => ({ url: `/enrollment/${id}/link/`, method: "POST" }),
+      invalidatesTags: ["Audit"],
+    }),
+    getEnrolLink: b.query<{ full_name: string; member_no: string; organization: string }, string>({
+      query: (token) => `/enrollment/self/${token}/`,
+    }),
+    selfEnroll: b.mutation<{ templates: number }, { token: string; consent: boolean; images: string[] }>({
+      query: ({ token, ...body }) => ({ url: `/enrollment/self/${token}/`, method: "POST", body }),
     }),
     deleteBiometrics: b.mutation<{ deleted: number }, number>({
       query: (id) => ({ url: `/enrollment/${id}/`, method: "DELETE" }),
@@ -173,7 +187,7 @@ export const api = createApi({
 export const {
   useLoginMutation, useRegisterPersonalMutation, useRegisterOrganizationMutation, useMeQuery,
   useGetOrganizationQuery, useUpdateOrganizationMutation,
-  useListMembersQuery, useGetMemberQuery, useCreateMemberMutation, useDeleteMemberMutation,
+  useListMembersQuery, useGetMemberQuery, useCreateMemberMutation, useCreateEnrolLinkMutation, useGetEnrolLinkQuery, useSelfEnrollMutation, useImportMembersMutation, useDeleteMemberMutation,
   useEnrollFacesMutation, useDeleteBiometricsMutation, useIssueCardMutation, useRevokeCardsMutation,
   useListEventsQuery, useListAuditQuery, useStartChallengeMutation, useVerifyMutation,
   useListApplicationsQuery, useCreateApplicationMutation, useUpdateApplicationMutation, useDeleteApplicationMutation,

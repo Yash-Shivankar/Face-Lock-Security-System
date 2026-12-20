@@ -42,3 +42,16 @@ class MemberDetailController(APIView):
         member = member_service.get_or_404(request.user.organization, member_id)
         member_service.delete_member(request.user.organization, request.user, member)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MemberImportController(APIView):
+    permission_classes = [IsOrgAdmin]
+
+    def post(self, request):
+        text = request.data.get("csv")
+        if not isinstance(text, str) or not text.strip():
+            return Response({"detail": "Send the file contents as 'csv'", "code": "bad_csv"}, status=400)
+        result = member_service.import_members(
+            request.user.organization, request.user, text, consent=bool(request.data.get("consent"))
+        )
+        return Response(result, status=status.HTTP_201_CREATED)
