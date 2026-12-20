@@ -109,12 +109,14 @@ def render_card(design, org_name: str, member_name: str, member_no: str, token: 
 
     text_x = x0
     if design.show_photo:
+        # The side-band template has less width, so its photo is smaller; the text then still clears the QR.
+        pw, ph = (200, 256) if design.template == "modern" else (260, 320)
         if portrait is not None:
-            img.paste(portrait.convert("RGB").resize((260, 320)), (x0, 170))
+            img.paste(portrait.convert("RGB").resize((pw, ph)), (x0, 170))
         else:
-            d.rectangle([x0, 170, x0 + 260, 490], outline=muted, width=3)
-            d.text((x0 + 55, 315), "PHOTO", fill=muted, font=_font(36))
-        text_x = x0 + 300
+            d.rectangle([x0, 170, x0 + pw, 170 + ph], outline=muted, width=3)
+            d.text((x0 + pw // 2 - 50, 170 + ph // 2 - 18), "PHOTO", fill=muted, font=_font(36))
+        text_x = x0 + pw + 40
     max_w = QR_PANEL[0] - 30 - text_x
     text, font = _fit(d, member_name, max_w, 48)
     d.text((text_x, 190), text, fill=body, font=font)
@@ -124,7 +126,8 @@ def render_card(design, org_name: str, member_name: str, member_no: str, token: 
         d.text((text_x, y), no, fill=muted, font=nfont)
         y += 50
     if design.show_expiry:
-        d.text((text_x, y), f"Valid until: {expires}", fill=muted, font=_font(30))
+        exp, efont = _fit(d, f"Valid until: {expires}", max_w, 30)
+        d.text((text_x, y), exp, fill=muted, font=efont)
 
     # --- the QR: fixed, high-contrast, untouched by the design ---
     d.rectangle(QR_PANEL, fill="white")

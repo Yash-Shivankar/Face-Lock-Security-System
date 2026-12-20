@@ -5,7 +5,7 @@ import { createApi, fetchBaseQuery, type BaseQueryFn, type FetchArgs, type Fetch
 import { loggedOut, tokensReceived, userLoaded } from "../store/authSlice";
 import type { RootState } from "../store";
 import type {
-  AccessEvent, ImportResult, Application, ApplicationInput, AuditEntry, AuthorizeInfo, AuthorizeResult, Challenge, Member,
+  AccessEvent, CardDesign, ImportResult, Application, ApplicationInput, AuditEntry, AuthorizeInfo, AuthorizeResult, Challenge, Member,
   Organization, Page, UnlockPayload, User, VerifyResult,
 } from "../types";
 
@@ -44,7 +44,7 @@ const blobToDataUrl = (b: Blob) =>
 export const api = createApi({
   reducerPath: "api",
   baseQuery,
-  tagTypes: ["Me", "Org", "Member", "Events", "Audit", "App"],
+  tagTypes: ["Me", "Org", "Member", "Events", "Audit", "App", "CardDesign"],
   endpoints: (b) => ({
     // ---- auth
     login: b.mutation<{ access: string; refresh: string }, { username: string; password: string }>({
@@ -137,6 +137,29 @@ export const api = createApi({
       invalidatesTags: ["Audit"],
     }),
 
+    // ---- ID card design (one per organization / personal account)
+    getCardDesign: b.query<CardDesign, void>({ query: () => "/cards/design/", providesTags: ["CardDesign"] }),
+    updateCardDesign: b.mutation<CardDesign, Partial<Omit<CardDesign, "has_logo">>>({
+      query: (body) => ({ url: "/cards/design/", method: "PATCH", body }),
+      invalidatesTags: ["CardDesign", "Audit"],
+    }),
+    setCardLogo: b.mutation<CardDesign, string>({
+      query: (logo) => ({ url: "/cards/design/logo/", method: "PUT", body: { logo } }),
+      invalidatesTags: ["CardDesign", "Audit"],
+    }),
+    removeCardLogo: b.mutation<CardDesign, void>({
+      query: () => ({ url: "/cards/design/logo/", method: "DELETE" }),
+      invalidatesTags: ["CardDesign", "Audit"],
+    }),
+    // Renders the unsaved draft on the server with the real card renderer, so the preview is exactly what gets issued.
+    previewCard: b.mutation<string, { design: Partial<CardDesign>; side: "front" | "back" }>({
+      query: (body) => ({ url: "/cards/design/preview/", method: "POST", body, responseHandler: async (r) => (r.ok ? blobToDataUrl(await r.blob()) : r.json()) }),
+    }),
+    // The reverse side of the saved design (no member data on it).
+    getCardBack: b.mutation<string, void>({
+      query: () => ({ url: "/cards/design/preview/", method: "POST", body: { side: "back" }, responseHandler: async (r) => (r.ok ? blobToDataUrl(await r.blob()) : r.json()) }),
+    }),
+
     // ---- activity
     listEvents: b.query<{ summary: { granted: number; denied: number; members: number }; events: AccessEvent[] }, string | void>({
       query: (result) => ({ url: "/access-events/", params: result ? { result } : undefined }),
@@ -188,6 +211,7 @@ export const {
   useLoginMutation, useRegisterPersonalMutation, useRegisterOrganizationMutation, useMeQuery,
   useGetOrganizationQuery, useUpdateOrganizationMutation,
   useListMembersQuery, useGetMemberQuery, useCreateMemberMutation, useCreateEnrolLinkMutation, useGetEnrolLinkQuery, useSelfEnrollMutation, useImportMembersMutation, useDeleteMemberMutation,
+  useGetCardDesignQuery, useUpdateCardDesignMutation, useSetCardLogoMutation, useRemoveCardLogoMutation, usePreviewCardMutation, useGetCardBackMutation,
   useEnrollFacesMutation, useDeleteBiometricsMutation, useIssueCardMutation, useRevokeCardsMutation,
   useListEventsQuery, useListAuditQuery, useStartChallengeMutation, useVerifyMutation,
   useListApplicationsQuery, useCreateApplicationMutation, useUpdateApplicationMutation, useDeleteApplicationMutation,

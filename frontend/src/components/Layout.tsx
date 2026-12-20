@@ -17,6 +17,7 @@ export function Layout() {
           {personal ? <NavLink to="/me" className={link}>My account</NavLink> : <NavLink to="/members" className={link}>Members</NavLink>}
           {admin && <NavLink to="/events" className={link}>Activity</NavLink>}
           {admin && <NavLink to="/applications" className={link}>Applications</NavLink>}
+          {admin && <NavLink to="/card-design" className={link}>ID card</NavLink>}
           {admin && <NavLink to="/settings" className={link}>Settings</NavLink>}
         </nav>
         <span className="spacer" />

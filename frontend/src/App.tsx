@@ -13,6 +13,7 @@ const MemberDetailPage = lazy(() => import("./pages/MemberDetailPage"));
 const MyAccountPage = lazy(() => import("./pages/MyAccountPage"));
 const EventsPage = lazy(() => import("./pages/EventsPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const CardDesignPage = lazy(() => import("./pages/CardDesignPage"));
 const ApplicationsPage = lazy(() => import("./pages/ApplicationsPage"));
 const AuthorizePage = lazy(() => import("./pages/AuthorizePage"));
 const SelfEnrollPage = lazy(() => import("./pages/SelfEnrollPage"));
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="members/:id" element={<MemberDetailPage />} />
           <Route path="me" element={<MyAccountPage />} />
           <Route path="events" element={<EventsPage />} />
+          <Route path="card-design" element={<CardDesignPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="applications" element={<ApplicationsPage />} />
         </Route>

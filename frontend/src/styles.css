@@ -37,3 +37,10 @@ th, td { padding:.55rem .8rem; text-align:left; border-bottom:1px solid var(--li
 .inline-form input { margin:.3rem 0; }
 button.small, .btn.small { padding:.3rem .6rem; font-size:.8rem; }
 code { background:#eef2ff; padding:.05rem .35rem; border-radius:4px; font-size:.85em; word-break:break-all; }
+
+.designer { display:grid; grid-template-columns:minmax(300px,420px) 1fr; gap:1rem; align-items:start; }
+.designer h3 { margin:1rem 0 .3rem; font-size:1rem; }
+.designer .colors { display:grid; grid-template-columns:1fr 1fr; gap:.2rem 1rem; }
+.designer input[type=color] { width:100%; height:2.2rem; padding:0; }
+.designer textarea { width:100%; }
+@media (max-width:800px) { .designer { grid-template-columns:1fr; } }
