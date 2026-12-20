@@ -78,3 +78,11 @@ any application"), not tied to one app, so the demo uses a neutral sample app.
   rejected; step-up with card only refused. Applications page checked in the browser (https rule shown,
   secret shown once, list refreshed). Live webcam path still untested (camera blocked in the test browser).
 - Migrations regenerated (new tables; pre-release, no data to keep).
+
+## 2026-12-20 — Stage 4: CSV bulk member import (v2 feature)
+- `POST /api/members/import/` (org admin only): upload CSV (`member_no, full_name, email`), up to 2,000 rows.
+- **Why row-level results and skip-on-duplicate:** one bad line must not block the rest, and re-uploading the same file is safe (idempotent). Response lists created / skipped / per-line errors. Audited as `member.imported`.
+- Consent is declared once per import by the admin (members still need a face enrolled separately).
+- Frontend: import card on Members page, via the central RTK Query store (`importMembers`).
+- Tests: 2 new (create/skip/errors, tenant isolation, idempotency, bad header, personal-account refusal). ruff, tsc, build pass.
+- Workflow: each stage is committed and pushed on branch `claude/project-thread-n9kfeu`.

@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "../components/Notice";
 import { useDebounced } from "../hooks/useDebounced";
-import { useCreateMemberMutation, useListMembersQuery } from "../services/api";
+import { useCreateMemberMutation, useImportMembersMutation, useListMembersQuery } from "../services/api";
 import { useAppSelector } from "../store";
 import { errorText } from "../utils/errors";
 
@@ -16,11 +16,19 @@ export default function MembersPage() {
   const { data, isFetching } = useListMembersQuery({ q: search, page });
   const [createMember, create] = useCreateMemberMutation();
   const [form, setForm] = useState(EMPTY);
+  const [importMembers, imp] = useImportMembersMutation();
+  const [importConsent, setImportConsent] = useState(false);
   const pages = data ? Math.max(1, Math.ceil(data.count / data.page_size)) : 1;
 
   async function add(e: FormEvent) {
     e.preventDefault();
     if ("data" in (await createMember(form))) setForm(EMPTY);
+  }
+
+  async function onFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) await importMembers({ csv: await file.text(), consent: importConsent });
   }
 
   return (
@@ -57,6 +65,21 @@ export default function MembersPage() {
           {create.error && <Notice kind="error">{errorText(create.error)}</Notice>}
           <button disabled={create.isLoading}>Add member</button>
         </form>
+      )}
+      {admin && (
+        <div className="inline-form">
+          <h3>Import members from CSV</h3>
+          <p className="muted">Columns: <code>member_no, full_name, email</code> (email optional). Existing numbers are skipped, so re-uploading is safe.</p>
+          <label className="check"><input type="checkbox" checked={importConsent} onChange={(e) => setImportConsent(e.target.checked)} /> These members have agreed to face-data processing</label>
+          <input type="file" accept=".csv,text/csv" onChange={onFile} disabled={imp.isLoading} />
+          {imp.error && <Notice kind="error">{errorText(imp.error)}</Notice>}
+          {imp.data && (
+            <Notice kind={imp.data.errors.length ? "error" : "ok"}>
+              Imported {imp.data.created}, skipped {imp.data.skipped} existing
+              {imp.data.errors.length > 0 && <>; {imp.data.errors.length} row(s) need fixing: {imp.data.errors.slice(0, 5).map((x) => `line ${x.line} (${x.error})`).join("; ")}</>}
+            </Notice>
+          )}
+        </div>
       )}
     </section>
   );

@@ -1,3 +1,6 @@
+import csv
+import io
+
 from django.utils import timezone
 
 from apps.audit.services import audit_service
@@ -39,3 +42,39 @@ def delete_member(org, actor, member):
     repo.delete(member)
     enrollment_service.invalidate_cache(org)
     audit_service.record(org, actor, "member.deleted", {"member_id": member_id, "member_no": member_no})
+
+
+MAX_IMPORT_ROWS = 2000
+
+
+def import_members(org, actor, csv_text: str, consent: bool) -> dict:
+    """Bulk-create members from CSV (columns: member_no, full_name, optional email).
+
+    Why row-level results: one bad row must not block 1,999 good ones, and the admin needs to know exactly which
+    lines to fix. Duplicates are skipped, not overwritten, so re-uploading the same file is safe (idempotent).
+    """
+    if org.is_personal:
+        raise FaceLockError("Personal accounts hold only one person", "personal_limit")
+    reader = csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff")))
+    fields = {(f or "").strip().lower() for f in (reader.fieldnames or [])}
+    if not {"member_no", "full_name"} <= fields:
+        raise FaceLockError("CSV needs a header row with member_no and full_name (email optional)", "bad_csv")
+    created, skipped, errors = 0, 0, []
+    for line, raw in enumerate(reader, start=2):
+        if line - 1 > MAX_IMPORT_ROWS:
+            raise FaceLockError(f"At most {MAX_IMPORT_ROWS} rows per import", "too_many_rows")
+        row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items()}
+        no, name, email = row.get("member_no", ""), row.get("full_name", ""), row.get("email", "")
+        if not no or not name or len(no) > 40 or len(name) > 200:
+            errors.append({"line": line, "error": "member_no and full_name are required (max 40 / 200 chars)"})
+            continue
+        if email and ("@" not in email or " " in email):
+            errors.append({"line": line, "error": "invalid email"})
+            continue
+        if repo.get_by_no(org, no):
+            skipped += 1
+            continue
+        repo.create(org, member_no=no, full_name=name, email=email, consent_at=timezone.now() if consent else None)
+        created += 1
+    audit_service.record(org, actor, "member.imported", {"created": created, "skipped": skipped, "errors": len(errors)})
+    return {"created": created, "skipped": skipped, "errors": errors}
