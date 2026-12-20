@@ -6,6 +6,7 @@ from apps.oidc.controllers import oidc_controller as c
 oidc_urlpatterns = [
     path("authorize", c.AuthorizeRedirectController.as_view()),
     path("token", c.TokenController.as_view()),
+    path("introspect", c.IntrospectController.as_view()),
     path("userinfo", c.UserInfoController.as_view()),
     path("jwks.json", c.JwksController.as_view()),
 ]
