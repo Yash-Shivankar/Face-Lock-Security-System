@@ -6,6 +6,8 @@ is a single matrix-vector product held in memory (milliseconds) instead of a vec
 import threading
 
 import numpy as np
+from django.core import signing
+from django.utils import timezone
 
 from apps.audit.services import audit_service
 from apps.enrollment.repositories import template_repository as repo
@@ -81,3 +83,48 @@ def delete_biometrics(org, actor, member) -> int:
     invalidate_cache(org)
     audit_service.record(org, actor, "member.biometrics_deleted", {"member_id": member.id})
     return n
+
+
+# ---------------------------------------------------------------- self-enrolment links
+LINK_SALT = "facelock.self-enrol"
+LINK_TTL_SECONDS = 7 * 24 * 3600
+
+
+def make_enrol_link(org, actor, member) -> dict:
+    """Admin creates a link so the person enrols their own face on their own device.
+
+    Why a signed, expiring token instead of a database table: nothing to clean up, cannot be guessed or edited.
+    It is effectively single-use because it is refused once the member already has face templates; an admin can
+    delete the biometrics to issue a fresh one."""
+    if repo.count_for_member(member):
+        raise FaceLockError("Member is already enrolled; delete their face data first to reissue a link", "already_enrolled")
+    token = signing.dumps({"m": member.id, "o": org.id}, salt=LINK_SALT)
+    audit_service.record(org, actor, "member.enrol_link_created", {"member_id": member.id})
+    return {"token": token, "path": f"/enroll/{token}", "expires_in": LINK_TTL_SECONDS}
+
+
+def resolve_enrol_link(token: str):
+    """Return the member a valid, unused link belongs to; never reveals why an invalid one failed."""
+    from apps.members.models import Member
+
+    try:
+        data = signing.loads(token, salt=LINK_SALT, max_age=LINK_TTL_SECONDS)
+        member = Member.objects.select_related("organization").get(pk=data["m"], organization_id=data["o"], is_active=True)
+    except (signing.BadSignature, Member.DoesNotExist, KeyError):
+        raise FaceLockError("This enrolment link is invalid or has expired", "bad_link") from None
+    if repo.count_for_member(member):
+        raise FaceLockError("This enrolment link was already used", "bad_link")
+    return member
+
+
+def self_enroll(token: str, consent: bool, images_b64: list[str]) -> int:
+    member = resolve_enrol_link(token)
+    if not consent:
+        raise FaceLockError("You must agree to face-data processing to enrol", "no_consent")
+    org = member.organization
+    if not member.consent_at:
+        member.consent_at = timezone.now()
+        member.save(update_fields=["consent_at"])
+    count = enroll(org, None, member, images_b64, replace=True)
+    audit_service.record(org, None, "member.self_enrolled", {"member_id": member.id})
+    return count

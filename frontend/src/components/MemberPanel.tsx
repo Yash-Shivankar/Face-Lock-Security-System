@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useDeleteBiometricsMutation, useGetMemberQuery, useIssueCardMutation, useRevokeCardsMutation } from "../services/api";
+import { useAppSelector } from "../store";
+import { useCreateEnrolLinkMutation, useDeleteBiometricsMutation, useGetMemberQuery, useIssueCardMutation, useRevokeCardsMutation } from "../services/api";
 import { errorText } from "../utils/errors";
 import { FaceEnroll } from "./FaceEnroll";
 import { Notice } from "./Notice";
@@ -10,10 +11,13 @@ export function MemberPanel({ memberId }: { memberId: number }) {
   const [issueCard, issue] = useIssueCardMutation();
   const [revokeCards, revoke] = useRevokeCardsMutation();
   const [deleteBio, del] = useDeleteBiometricsMutation();
+  const admin = useAppSelector((s) => s.auth.user?.role === "admin");
+  const [createLink, link] = useCreateEnrolLinkMutation();
+  const [linkUrl, setLinkUrl] = useState("");
   const [enrolling, setEnrolling] = useState(false);
   const [okMsg, setOkMsg] = useState("");
   const [card, setCard] = useState<string | null>(null);
-  const error = issue.error ?? revoke.error ?? del.error;
+  const error = issue.error ?? revoke.error ?? del.error ?? link.error;
 
   if (isLoading || !member) return <p>Loading…</p>;
   return (
@@ -23,6 +27,12 @@ export function MemberPanel({ memberId }: { memberId: number }) {
         Consent: <span className={`pill ${member.consent_at ? "granted" : "denied"}`}>{member.consent_at ? "given" : "missing"}</span></p>
       <div className="row">
         <button onClick={() => setEnrolling((v) => !v)}>{enrolling ? "Close camera" : member.enrolled ? "Re-enrol face" : "Enrol face"}</button>
+        {admin && !member.enrolled && (
+          <button className="ghost" disabled={link.isLoading} onClick={async () => {
+            const r = await createLink(member.id);
+            if ("data" in r && r.data) setLinkUrl(`${window.location.origin}${r.data.path}`);
+          }}>Create self-enrolment link</button>
+        )}
         <button className="ghost" disabled={!member.enrolled || issue.isLoading} onClick={async () => {
           const r = await issueCard(member.id);
           if ("data" in r && r.data) { setCard(r.data); setOkMsg("New ID card issued. Any previous card was revoked."); }
@@ -38,6 +48,12 @@ export function MemberPanel({ memberId }: { memberId: number }) {
       </div>
       {error && <Notice kind="error">{errorText(error)}</Notice>}
       {okMsg && !error && <Notice kind="ok">{okMsg}</Notice>}
+      {linkUrl && (
+        <Notice kind="info">
+          Send this one-time link to {member.full_name} (valid 7 days). They enrol on their own device:
+          <br /><input readOnly value={linkUrl} onFocus={(e) => e.target.select()} style={{ width: "100%" }} />
+        </Notice>
+      )}
       {enrolling && <FaceEnroll memberId={member.id} onDone={() => { setEnrolling(false); setOkMsg("Face enrolled. No photos were stored."); }} />}
       {card && (
         <div>
